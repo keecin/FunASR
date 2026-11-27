@@ -24,20 +24,8 @@ class ContextualEmbedderExport2(ContextualEmbedderExport):
         self.bias_encoder = model.bias_encoder
     
     def export_dummy_inputs(self):
-        """Export dummy inputs."""
-        hotword = torch.tensor(
-            [
-                [10, 11, 12, 13, 14, 10, 11, 12, 13, 14],
-                [100, 101, 0, 0, 0, 0, 0, 0, 0, 0],
-                [1, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-                [10, 11, 12, 13, 14, 10, 11, 12, 13, 14],
-                [100, 101, 0, 0, 0, 0, 0, 0, 0, 0],
-                [1, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-            ],
-            dtype=torch.int32,
-        )
-        # hotword_length = torch.tensor([10, 2, 1], dtype=torch.int32)
-        return (hotword)
+        """Export dummy inputs (respect bias_select_last via the base embedder)."""
+        return super().export_dummy_inputs()
 
 
 def export_rebuild_model(model, **kwargs):
