@@ -146,7 +146,11 @@ def export_backbone_dynamic_axes(self):
             0: "batch_size",
         },
         "bias_embed": {0: "batch_size", 1: "num_hotwords"},
-        "logits": {0: "batch_size", 1: "logits_length"},
+        # Reuse "feats_length" (an input dim name) instead of "logits_length" so
+        # runtimes that map output dynamic dims back to input dim names (e.g. the
+        # Ascend GE/CANN backend) can resolve it. token_num is per-batch.
+        "logits": {0: "batch_size", 1: "feats_length"},
+        "token_num": {0: "batch_size"},
     }
 
 
