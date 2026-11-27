@@ -131,10 +131,7 @@ def _onnx(
     else:
         export_name = model.export_name()
     model_path = os.path.join(export_dir, export_name)
-    torch.onnx.export(
-        model,
-        dummy_input,
-        model_path,
+    export_kwargs = dict(
         verbose=verbose,
         do_constant_folding=True,
         opset_version=opset_version,
@@ -142,6 +139,16 @@ def _onnx(
         output_names=model.export_output_names(),
         dynamic_axes=model.export_dynamic_axes(),
     )
+    # torch>=2.9 defaults torch.onnx.export(dynamo=True), which breaks the
+    # legacy exporter path used here. Default to dynamo=False when supported.
+    try:
+        import inspect
+
+        if "dynamo" in inspect.signature(torch.onnx.export).parameters:
+            export_kwargs["dynamo"] = kwargs.get("dynamo", False)
+    except (TypeError, ValueError):
+        pass
+    torch.onnx.export(model, dummy_input, model_path, **export_kwargs)
 
     if kwargs.get("export_token_ids", False):
         _append_token_ids_output(model_path)
