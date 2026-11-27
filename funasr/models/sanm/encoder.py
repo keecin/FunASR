@@ -647,7 +647,9 @@ class SANMEncoderExport(nn.Module):
         if not online:
             speech = speech * self._output_size**0.5
 
-        mask = self.make_pad_mask(speech_lengths)
+        # Pass max_seq_len from a tensor shape (not lengths.max()) so the mask is
+        # shape-dependent and export-friendly for host-side shape inference.
+        mask = self.make_pad_mask(speech_lengths, max_seq_len=speech.size(1))
         mask = self.prepare_mask(mask)
         if self.embed is None:
             xs_pad = speech

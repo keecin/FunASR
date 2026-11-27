@@ -71,8 +71,13 @@ class sequence_mask(nn.Module):
             """
         if max_seq_len is None:
             max_seq_len = lengths.max()
-        row_vector = torch.arange(0, max_seq_len, 1).to(lengths.device)
-        matrix = torch.unsqueeze(lengths, dim=-1)
+        if torch.is_tensor(max_seq_len):
+            max_seq_len = max_seq_len.to(torch.int64).reshape(())
+        # cumsum(ones) - 1 == arange(0, max_seq_len); avoids exporting a dynamic
+        # ONNX Range (some runtimes, e.g. Ascend GE, cannot infer it on host).
+        row_vector = torch.ones(max_seq_len, dtype=torch.int64, device=lengths.device).cumsum(0) - 1
+        row_vector = row_vector.unsqueeze(0)  # [1, T]
+        matrix = torch.unsqueeze(lengths, dim=-1).reshape(-1, 1)  # [B, 1]
         mask = row_vector < matrix
 
         return mask.type(dtype).to(device) if device is not None else mask.type(dtype)

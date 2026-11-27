@@ -204,7 +204,7 @@ def export_backbone_forward(
     batch = {"speech": speech, "speech_lengths": speech_lengths}
 
     enc, enc_len = self.encoder(**batch)
-    mask = self.make_pad_mask(enc_len)[:, None, :]
+    mask = self.make_pad_mask(enc_len, max_seq_len=enc.size(1))[:, None, :]
     pre_acoustic_embeds, pre_token_length, alphas, pre_peak_index = self.predictor(enc, mask)
     pre_token_length = pre_token_length.floor().type(torch.int32)
 
