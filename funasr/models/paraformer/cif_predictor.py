@@ -643,6 +643,10 @@ def cif_v1_export(hidden, alphas, threshold: float):
         # Placed after fire_idxs/fires are computed (TorchScript requires every
         # referenced name to be defined first).
         max_label_len = torch.floor(alphas.sum(dim=-1)).max().to(dtype=torch.int64)
+        # Keep max_label_len >= 1 so the empty branch never builds a zero-length
+        # tensor (host-side shape inference such as Ascend GE may read 0 for
+        # silent/very short inputs). This lands inside the ONNX If branch.
+        max_label_len = torch.maximum(max_label_len, torch.ones_like(max_label_len))
         frame_fires = torch.zeros(batch_size, max_label_len, hidden_size, dtype=dtype, device=device)
         return frame_fires, fires
 
@@ -671,6 +675,9 @@ def cif_v1_export(hidden, alphas, threshold: float):
     # max_label_len = batch_len.max()
     max_label_len = alphas.sum(dim=-1)
     max_label_len = torch.floor(max_label_len).max().to(dtype=torch.int64)
+    # Keep max_label_len >= 1 so the normal branch never builds a zero-length
+    # tensor (see the empty branch above). Idempotent for real inputs.
+    max_label_len = torch.maximum(max_label_len, torch.ones_like(max_label_len))
 
     # frame_fires = torch.zeros(batch_size, max_label_len, hidden_size, dtype=dtype, device=device)
     frame_fires = torch.zeros(batch_size, max_label_len, hidden_size, dtype=dtype, device=device)
