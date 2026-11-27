@@ -63,6 +63,40 @@ def export(
     return export_dir
 
 
+def _append_token_ids_output(onnx_path):
+    """Append an ArgMax(logits)+Cast(int32) -> token_ids output (keep logits).
+
+    ASR serving only needs token ids (decode does argmax on logits anyway).
+    Keeping ``logits`` avoids breaking consumers/runtimes that still expect it;
+    serving stacks can drop the large logits transfer. Dynamic dims reuse
+    ``feats_length`` so runtimes mapping output dims to input dims can resolve it.
+    No-op if logits is absent or token_ids already present.
+    """
+    try:
+        import onnx
+        from onnx import helper, TensorProto
+    except Exception:
+        return
+    m = onnx.load(onnx_path)
+    names = {o.name for o in m.graph.output}
+    if "token_ids" in names or "logits" not in names:
+        return
+    m.graph.node.extend([
+        helper.make_node(
+            "ArgMax", ["logits"], ["token_ids_i64"], axis=-1, keepdims=0, name="/export/token_ids/ArgMax"
+        ),
+        helper.make_node(
+            "Cast", ["token_ids_i64"], ["token_ids"], to=TensorProto.INT32, name="/export/token_ids/Cast"
+        ),
+    ])
+    m.graph.output.append(
+        helper.make_tensor_value_info("token_ids", TensorProto.INT32, ["batch_size", "feats_length"])
+    )
+    onnx.checker.check_model(m)
+    onnx.save(m, onnx_path)
+    print("    appended token_ids output (ArgMax+Cast), logits kept")
+
+
 def _onnx(
     model,
     data_in=None,
@@ -108,6 +142,9 @@ def _onnx(
         output_names=model.export_output_names(),
         dynamic_axes=model.export_dynamic_axes(),
     )
+
+    if kwargs.get("export_token_ids", False):
+        _append_token_ids_output(model_path)
 
     if quantize:
         try:
