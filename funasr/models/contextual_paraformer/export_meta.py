@@ -18,7 +18,7 @@ class ContextualEmbedderExport2(ContextualEmbedderExport):
                 model: Model instance or model name.
                 **kwargs: Additional keyword arguments.
             """
-        super().__init__(model)
+        super().__init__(model, **kwargs)
         self.embedding = model.bias_embed
         model.bias_encoder.batch_first = False
         self.bias_encoder = model.bias_encoder
@@ -57,7 +57,7 @@ def export_rebuild_model(model, **kwargs):
 
     # little difference with bias encoder with seaco paraformer
     embedder_class = ContextualEmbedderExport2
-    embedder_model = embedder_class(model, onnx=is_onnx)
+    embedder_model = embedder_class(model, onnx=is_onnx, **kwargs)
 
     if kwargs["decoder"] == "ParaformerSANMDecoder":
         kwargs["decoder"] = "ParaformerSANMDecoderOnline"

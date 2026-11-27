@@ -28,15 +28,49 @@ class ContextualEmbedderExport(torch.nn.Module):
         self.embedding = model.decoder.embed  # model.bias_embed
         model.bias_encoder.batch_first = False
         self.bias_encoder = model.bias_encoder
+        # Optional: export the selected last-step hotword embedding (matches
+        # calc_predictor) instead of the full LSTM sequence.
+        self.bias_select_last = bool(kwargs.get("bias_select_last", False))
+        # Static inner dim (int) for export. Deriving it from hw_embed.shape
+        # makes the exported output's last dimension dynamic, which npu_ge
+        # cannot map back to an input dim (e.g. Ifhw_embed_dim_1 have not find).
+        hid = getattr(model.bias_encoder, "hidden_size", None)
+        if isinstance(hid, int):
+            # A bidirectional LSTM doubles the output feature dim; account for it
+            # so the exported/static hidden dim matches hw_embed's real D.
+            if getattr(model.bias_encoder, "bidirectional", False):
+                hid *= 2
+        else:
+            emb = getattr(getattr(model, "decoder", None), "embed", None)
+            hid = getattr(emb, "embedding_dim", None)
+        self.output_dim = hid if isinstance(hid, int) else None
 
-    def forward(self, hotword):
-        """Forward pass for training.
+    def forward(self, hotword, hotword_lengths=None):
+        """Forward pass for training/export.
         
             Args:
-                hotword: Hotword/keyword for boosting recognition.
+                hotword: Hotword token ids, shape (num_hotwords, max_len).
+                hotword_lengths: Real token length per hotword (used when
+                    bias_select_last is enabled).
             """
-        hotword = self.embedding(hotword).transpose(0, 1)  # batch second
+        hotword = self.embedding(hotword).transpose(0, 1)  # batch second: [L, K, D]
         hw_embed, (_, _) = self.bias_encoder(hotword)
+        if getattr(self, "bias_select_last", False):
+            # Select the last real step per hotword -> [num_hotwords, D].
+            # Use gather (not dynamic arange) to stay export/runtime friendly.
+            # Hotword lengths are >= 1 by convention (the feature extractor uses
+            # max(1, len(ids)) per hotword), so clamp(min=1) matches the runtime
+            # calc_predictor selection hw_embed[length - 1].
+            idx = (hotword_lengths.long().clamp(min=1) - 1).view(1, -1, 1)
+            # Expand with a static Python int for D so the exported output keeps
+            # a static last dim (512). Otherwise the tracer derives D from
+            # hw_embed.shape and emits a dynamic dim (Ifhw_embed_dim_1), which
+            # the npu_ge backend cannot map to an input dim.
+            if self.output_dim is not None:
+                idx = idx.expand(1, -1, self.output_dim)
+            else:
+                idx = idx.expand(1, hw_embed.shape[1], hw_embed.shape[2])
+            return torch.gather(hw_embed, 0, idx).squeeze(0)
         return hw_embed
 
     def export_dummy_inputs(self):
@@ -53,10 +87,15 @@ class ContextualEmbedderExport(torch.nn.Module):
             dtype=torch.int32,
         )
         # hotword_length = torch.tensor([10, 2, 1], dtype=torch.int32)
+        if getattr(self, "bias_select_last", False):
+            hotword_lengths = torch.tensor([10, 2, 1, 10, 2, 1], dtype=torch.int64)
+            return (hotword, hotword_lengths)
         return hotword
 
     def export_input_names(self):
         """Export input names."""
+        if getattr(self, "bias_select_last", False):
+            return ["hotword", "hotword_lengths"]
         return ["hotword"]
 
     def export_output_names(self):
@@ -65,6 +104,13 @@ class ContextualEmbedderExport(torch.nn.Module):
 
     def export_dynamic_axes(self):
         """Export dynamic axes."""
+        if getattr(self, "bias_select_last", False):
+            # Output is [num_hotwords, D]
+            return {
+                "hotword": {0: "num_hotwords"},
+                "hotword_lengths": {0: "num_hotwords"},
+                "hw_embed": {0: "num_hotwords"},
+            }
         return {
             "hotword": {
                 0: "num_hotwords",
@@ -96,7 +142,7 @@ def export_rebuild_model(model, **kwargs):
 
     # before decoder convert into export class
     embedder_class = ContextualEmbedderExport
-    embedder_model = embedder_class(model, onnx=is_onnx)
+    embedder_model = embedder_class(model, onnx=is_onnx, **kwargs)
 
     decoder_class = tables.decoder_classes.get(kwargs["decoder"] + "Export")
     model.decoder = decoder_class(model.decoder, onnx=is_onnx)
