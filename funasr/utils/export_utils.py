@@ -97,6 +97,40 @@ def _append_token_ids_output(onnx_path):
     print("    appended token_ids output (ArgMax+Cast), logits kept")
 
 
+def _static_output_last_dim(onnx_path, output_names, dim_value):
+    """Force the last dimension of the given ONNX outputs to a static value.
+
+    Some embedder exports (bias_select_last) leave the hidden dimension symbolic
+    (e.g. ``Ifhw_embed_dim_1``) because ONNX Gather takes non-axis dims from the
+    data tensor. npu_ge requires an output dynamic dim name to map back to an
+    input dim, so a symbolic hidden dim fails to load ("... have not find").
+    The hidden dim is known (the model's inner dim), so declaring it static is
+    safe and GE-friendly.
+    """
+    try:
+        import onnx
+    except Exception:
+        return
+    m = onnx.load(onnx_path)
+    names = set(output_names)
+    changed = False
+    for o in m.graph.output:
+        if o.name not in names:
+            continue
+        tt = o.type.tensor_type
+        if len(tt.shape.dim) == 0:
+            continue
+        d = tt.shape.dim[-1]
+        if d.HasField("dim_value") and d.dim_value == dim_value and not d.HasField("dim_param"):
+            continue
+        d.Clear()
+        d.dim_value = dim_value
+        changed = True
+    if changed:
+        onnx.save(m, onnx_path)
+        print(f"    static output last dim = {dim_value} for {sorted(names)}")
+
+
 def _onnx(
     model,
     data_in=None,
@@ -152,6 +186,9 @@ def _onnx(
 
     if kwargs.get("export_token_ids", False):
         _append_token_ids_output(model_path)
+    # bias_select_last embedder: keep the hidden output dim static for npu_ge.
+    if getattr(model, "bias_select_last", False) and isinstance(getattr(model, "output_dim", None), int):
+        _static_output_last_dim(model_path, model.export_output_names(), int(model.output_dim))
 
     if quantize:
         try:
