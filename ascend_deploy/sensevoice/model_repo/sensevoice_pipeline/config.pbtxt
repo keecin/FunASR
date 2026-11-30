@@ -22,6 +22,16 @@ output [
     dims: [1]
   },
   {
+    name: "emotion_scores"
+    data_type: TYPE_STRING
+    dims: [1]
+  },
+  {
+    name: "sensevoice_emotion"
+    data_type: TYPE_STRING
+    dims: [1]
+  },
+  {
     name: "language"
     data_type: TYPE_STRING
     dims: [1]
@@ -35,6 +45,26 @@ output [
 
 ensemble_scheduling {
   step [
+    {
+      model_name: "emotion2vec"
+      model_version: -1
+      input_map [
+        {
+          key: "wav"
+          value: "WAV"
+        }
+      ]
+      output_map [
+        {
+          key: "emotion"
+          value: "emotion"
+        },
+        {
+          key: "scores"
+          value: "emotion_scores"
+        }
+      ]
+    },
     {
       model_name: "feature_extractor"
       model_version: -1
@@ -115,7 +145,7 @@ ensemble_scheduling {
         },
         {
           key: "emotion"
-          value: "emotion"
+          value: "sensevoice_emotion"
         },
         {
           key: "language"

@@ -3,6 +3,8 @@
 本包提供 **SenseVoice-Small** 在昇腾 NPU 上的 TritonServer 部署（PyTorch 后端），
 基于 `feature_extractor -> sensevoice(encoder+CTC) -> decode` 的 ensemble 流水线，
 支持语音转写、**情感（emotion）识别**、语种识别与事件标签。
+其中 `emotion` 由 **emotion2vec_plus_large**（独立 SER 模型）给出，SenseVoice 内置情感保留为
+`sensevoice_emotion` 供对照。
 
 ## 1. 包内目录
 
@@ -18,6 +20,7 @@ sensevoice/
 │   ├── feature_extractor/    # CPU fbank 前端
 │   ├── sensevoice/           # NPU 声学模型（encoder + CTC）
 │   ├── decode/               # CPU CTC 解码 + 标签解析
+│   ├── emotion2vec/          # NPU 情感识别（emotion2vec_plus_large）
 │   └── sensevoice_pipeline/  # ensemble 流水线
 └── test/
     ├── test_client.py        # 测试客户端
@@ -26,8 +29,10 @@ sensevoice/
     └── tts.wav               # ~58.6s 中文测试音频
 ```
 
-权重不随包发布，`prepare_weights.sh` 会下载到 `sensevoice_models/iic/SenseVoiceSmall` 并在
-`model_repo/<模型>/1/iic/SenseVoiceSmall` 建立相对软链接。
+权重不随包发布，`prepare_weights.sh` 会下载两个模型到 `sensevoice_models/iic/` 并在
+`model_repo/<模型>/1/iic/` 建立相对软链接：
+- `SenseVoiceSmall`（转写/语种/事件 + 内置情感）；
+- `emotion2vec_plus_large`（专用情感识别，输出 `emotion`）。
 
 ## 2. 镜像与容器部署
 
@@ -159,10 +164,10 @@ DATA_DIR=/your/data bash create_container.sh
 ## 3. 下载权重
 
 发布包**不包含模型权重**。`prepare_weights.sh` 从 ModelScope 下载
-`iic/SenseVoiceSmall`（约 0.9GB）到 `--dest/iic/SenseVoiceSmall`
-（默认 `<包根>/sensevoice_models/iic/SenseVoiceSmall`），
-并在 `model_repo/{feature_extractor,sensevoice,decode}/1/iic/SenseVoiceSmall`
-建立指向该目录的相对软链。
+`iic/SenseVoiceSmall`（约 0.9GB）与 `iic/emotion2vec_plus_large`（约 1.95GB）到
+`--dest/iic/<模型名>`（默认 `<包根>/sensevoice_models/iic/`），并软链到：
+- `model_repo/{feature_extractor,sensevoice,decode}/1/iic/SenseVoiceSmall`
+- `model_repo/emotion2vec/1/iic/emotion2vec_plus_large`
 
 > 脚本在模型目录已存在时会**跳过下载**，只补建软链；因此有网、无网两种方式
 > 最终都执行同一个脚本即可。
@@ -176,7 +181,7 @@ cd /data/sensevoice
 bash prepare_weights.sh --dest /data/sensevoice_models
 ```
 
-默认下载 `iic/SenseVoiceSmall`，脚本自动创建 `model_repo/.../iic/SenseVoiceSmall`
+默认下载 `iic/SenseVoiceSmall` 与 `iic/emotion2vec_plus_large`，脚本自动创建 `model_repo/.../iic/...`
 相对软链。需要重新下载时加 `--force`：
 
 ```bash
@@ -200,12 +205,17 @@ bash prepare_weights.sh --dest /data/sensevoice_models --force
    ```
    /data/sensevoice_models/
    └── iic/
-       └── SenseVoiceSmall/
+       ├── SenseVoiceSmall/
+       │   ├── model.pt
+       │   ├── config.yaml
+       │   ├── am.mvn
+       │   ├── chn_jpn_yue_eng_ko_spectok.bpe.model
+       │   ├── tokens.json
+       │   └── ...
+       └── emotion2vec_plus_large/
            ├── model.pt
            ├── config.yaml
-           ├── am.mvn
-           ├── chn_jpn_yue_eng_ko_spectok.bpe.model
-           ├── tokens.json
+           ├── tokens.txt
            └── ...
    ```
 
@@ -220,11 +230,12 @@ bash prepare_weights.sh --dest /data/sensevoice_models --force
    cd /data/sensevoice
    bash prepare_weights.sh --dest /data/sensevoice_models
    ls -l model_repo/sensevoice/1/iic/SenseVoiceSmall
+   ls -l model_repo/emotion2vec/1/iic/emotion2vec_plus_large
    ```
 
    预期软链指向 `--dest`（例如 `-> ../../../../../../data/sensevoice_models/iic/SenseVoiceSmall`）。
-   脚本会校验 `model.pt / config.yaml / am.mvn / *.bpe.model / tokens.json` 是否齐全，
-   缺失会直接报错。
+   脚本会校验 SenseVoice 的 `model.pt / config.yaml / am.mvn / *.bpe.model / tokens.json`
+   以及 emotion2vec 的 `model.pt / config.yaml / tokens.txt` 是否齐全，缺失会直接报错。
 
 两种方式下软链都指向实际 `--dest`，相对路径随 `--dest` 位置变化；更多参数见：
 
@@ -234,8 +245,9 @@ bash prepare_weights.sh --help
 
 ## 4. 配置 NPU 卡
 
-默认使用 **`npu:0`**。卡号在 `model_repo/sensevoice/config.pbtxt` 的
-`parameters.device_mapping` 中配置（与 Paraformer 一致）：
+默认使用 **`npu:0`**。SenseVoice 卡号在 `model_repo/sensevoice/config.pbtxt` 的
+`parameters.device_mapping` 中配置（与 Paraformer 一致）；emotion2vec 卡号在
+`model_repo/emotion2vec/config.pbtxt` 的同名参数中配置（默认也是 `0`，可改到其它卡）：
 
 ```
 parameters [
@@ -304,6 +316,7 @@ parameters [
 model_repo/feature_extractor/config.pbtxt   # CPU 前端（实例数）
 model_repo/sensevoice/config.pbtxt          # NPU 声学模型（batch/实例/卡号）
 model_repo/decode/config.pbtxt              # CPU 解码（实例数）
+model_repo/emotion2vec/config.pbtxt         # NPU 情感识别（实例/卡号）
 ```
 
 调整后需重启 `start_server.sh` 生效，并建议用测试 client 或压测工具对比吞吐与延迟，
@@ -360,13 +373,15 @@ python3 test_client.py tts.wav
 预期输出（示例）：
 
 ```json
-{"text": "富士康在印度工厂出现大规模感染，目前工厂产量已下降超50%。", "emotion": "NEUTRAL", "language": "zh", "events": "speech"}
+{"text": "富士康在印度工厂出现大规模感染，目前工厂产量已下降超50%。", "emotion": "NEUTRAL", "emotion_scores": "{\"NEUTRAL\": 1.0, \"ANGRY\": 2.2e-13, ...}", "sensevoice_emotion": "NEUTRAL", "language": "zh", "events": "speech"}
 ```
 
 字段说明：
 
 - `text`：转写文本（UTF-8）；
-- `emotion`：情感标签（HAPPY/SAD/ANGRY/NEUTRAL/FEARFUL/DISGUSTED/SURPRISED/EMO_UNKNOWN）；
+- `emotion`：emotion2vec_plus_large 情感标签（ANGRY/DISGUSTED/FEARFUL/HAPPY/NEUTRAL/OTHER/SAD/SURPRISED/UNKNOWN）；
+- `emotion_scores`：emotion2vec 各类别置信度 JSON；
+- `sensevoice_emotion`：SenseVoice 内置情感标签（对照用）；
 - `language`：语种（zh/en/yue/ja/ko/...）；
 - `events`：事件标签（speech/laughter/applause/bgm/cry/...）。
 
@@ -389,7 +404,8 @@ docker rm -f sensevoice
 - **端口被占用**：使用 `--http-port/--grpc-port/--metrics-port` 指定其它端口；容器用 `--network host` 时
   端口直接占用宿主机端口。
 - **模型未就绪 / 找不到权重**：确认已执行 `prepare_weights.sh`，且
-  `model_repo/*/1/iic/SenseVoiceSmall` 软链接指向 `sensevoice_models/iic/SenseVoiceSmall`。
+  `model_repo/*/1/iic/SenseVoiceSmall` 与 `model_repo/emotion2vec/1/iic/emotion2vec_plus_large`
+  软链接均指向 `sensevoice_models/iic/` 下对应模型。
 - **NPU 显存不足或卡号错误**：修改 `model_repo/sensevoice/config.pbtxt` 的
   `device_mapping` 后重启；容器已用 `--privileged` 暴露全部卡，无需改 `docker run`。
 - **首次加载较慢**：NPU 模型初始化需要一定时间，请等待 health ready 再请求。

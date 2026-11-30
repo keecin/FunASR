@@ -31,9 +31,11 @@ python3 test_client.py long.wav --text-only
 输出示例：
 
 ```json
-{"text": "富士康在印度工厂出现大规模感染，目前工厂产量已下降超50%。", "emotion": "NEUTRAL", "language": "zh", "events": "speech"}
+{"text": "富士康在印度工厂出现大规模感染，目前工厂产量已下降超50%。", "emotion": "NEUTRAL", "emotion_scores": "{\"NEUTRAL\": 1.0, \"ANGRY\": 2.2e-13, ...}", "sensevoice_emotion": "NEUTRAL", "language": "zh", "events": "speech"}
 ```
 
-- `emotion`：SenseVoice 情感标签（HAPPY/SAD/ANGRY/NEUTRAL/...）；
+- `emotion`：emotion2vec_plus_large 情感标签（ANGRY/DISGUSTED/FEARFUL/HAPPY/NEUTRAL/OTHER/SAD/SURPRISED/UNKNOWN）；
+- `emotion_scores`：emotion2vec 各类别置信度 JSON；
+- `sensevoice_emotion`：SenseVoice 内置情感标签（对照用）；
 - `language`：识别出的语种（zh/en/yue/ja/ko/...）；
 - `events`：事件标签（speech/laughter/applause/bgm/...）。

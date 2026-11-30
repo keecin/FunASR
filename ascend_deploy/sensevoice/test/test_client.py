@@ -56,7 +56,9 @@ def main() -> int:
         sys.stderr.write(f"[ERROR] Triton 未就绪: {args.url}\n")
         return 1
 
-    out_names = ["text"] if args.text_only else ["text", "emotion", "language", "events"]
+    out_names = ["text"] if args.text_only else [
+        "text", "emotion", "emotion_scores", "sensevoice_emotion", "language", "events",
+    ]
     outputs = [httpclient.InferRequestedOutput(n) for n in out_names]
 
     for p in args.audio:

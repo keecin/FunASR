@@ -12,7 +12,7 @@
 | 默认地址 | `http://<host>:8700`（HTTP）/ `<host>:8701`（gRPC） |
 | 模型名 | `sensevoice_pipeline` |
 | 输入 | `WAV`，`FP32`，shape `[1, N]` |
-| 输出 | `text`、`emotion`、`language`、`events`，`BYTES`，shape `[1, 1]` |
+| 输出 | `text`、`emotion`、`emotion_scores`、`sensevoice_emotion`、`language`、`events`，`BYTES`，shape `[1, 1]` |
 | 批处理 | 单条（`max_batch_size=1`），每条请求音频长度可变 |
 
 ## 2. 调用地址
@@ -37,15 +37,20 @@
 | 名称 | 类型 | 说明 |
 |------|------|------|
 | `text` | UTF-8 字符串 | 转写文本（已去除 `<|...|>` 标签） |
-| `emotion` | 字符串 | 情感标签，见下表 |
+| `emotion` | 字符串 | **emotion2vec_plus_large** 情感标签（top1），见下表 |
+| `emotion_scores` | 字符串 | emotion2vec 各类别置信度 JSON，如 `{"NEUTRAL":1.0,"ANGRY":2.2e-13,...}` |
+| `sensevoice_emotion` | 字符串 | SenseVoice 内置情感标签（对照用，可能为空） |
 | `language` | 字符串 | 识别语种：`zh/en/yue/ja/ko/...`，无法判断时为空 |
 | `events` | 字符串 | 事件标签，逗号分隔：`speech/laughter/applause/bgm/cry/...` |
 
-情感标签（`emotion`）：
+情感标签（`emotion`，来自 emotion2vec_plus_large）：
 
 ```
-HAPPY, SAD, ANGRY, NEUTRAL, FEARFUL, DISGUSTED, SURPRISED, EMO_UNKNOWN
+ANGRY, DISGUSTED, FEARFUL, HAPPY, NEUTRAL, OTHER, SAD, SURPRISED, UNKNOWN
 ```
+
+> `emotion` 与 SenseVoice 同一次请求并行得到：ASR 分支出 `text/language/events` 和内置
+> `sensevoice_emotion`，emotion2vec 分支出 `emotion/emotion_scores`。
 
 ## 5. Python 示例（HTTP）
 
@@ -75,7 +80,7 @@ wav = load_wav("test/long.wav")
 inp = httpclient.InferInput("WAV", [1, wav.shape[0]], "FP32")
 inp.set_data_from_numpy(wav.reshape(1, -1))
 
-out_names = ["text", "emotion", "language", "events"]
+out_names = ["text", "emotion", "emotion_scores", "sensevoice_emotion", "language", "events"]
 outputs = [httpclient.InferRequestedOutput(n) for n in out_names]
 result = client.infer(MODEL, inputs=[inp], outputs=outputs)
 
@@ -86,7 +91,7 @@ for n in out_names:
 输出示例：
 
 ```json
-{"text": "富士康在印度工厂出现大规模感染，目前工厂产量已下降超50%。", "emotion": "NEUTRAL", "language": "zh", "events": "speech"}
+{"text": "富士康在印度工厂出现大规模感染，目前工厂产量已下降超50%。", "emotion": "NEUTRAL", "emotion_scores": "{\"NEUTRAL\": 1.0, \"ANGRY\": 2.2e-13, ...}", "sensevoice_emotion": "NEUTRAL", "language": "zh", "events": "speech"}
 ```
 
 ## 6. 原始 HTTP 请求体
@@ -106,6 +111,8 @@ for n in out_names:
   "outputs": [
     {"name": "text"},
     {"name": "emotion"},
+    {"name": "emotion_scores"},
+    {"name": "sensevoice_emotion"},
     {"name": "language"},
     {"name": "events"}
   ]
@@ -120,6 +127,8 @@ for n in out_names:
   "outputs": [
     {"name": "text", "datatype": "BYTES", "shape": [1, 1], "data": ["..."]},
     {"name": "emotion", "datatype": "BYTES", "shape": [1, 1], "data": ["NEUTRAL"]},
+    {"name": "emotion_scores", "datatype": "BYTES", "shape": [1, 1], "data": ["{\"NEUTRAL\":1.0,...}"]},
+    {"name": "sensevoice_emotion", "datatype": "BYTES", "shape": [1, 1], "data": ["NEUTRAL"]},
     {"name": "language", "datatype": "BYTES", "shape": [1, 1], "data": ["zh"]},
     {"name": "events", "datatype": "BYTES", "shape": [1, 1], "data": ["speech"]}
   ]

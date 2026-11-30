@@ -1,0 +1,38 @@
+name: "emotion2vec"
+backend: "python"
+max_batch_size: 1
+
+parameters [
+  {
+    key: "device_mapping"
+    value: { string_value: "0" }
+  }
+]
+
+input [
+  {
+    name: "wav"
+    data_type: TYPE_FP32
+    dims: [-1]
+  }
+]
+
+output [
+  {
+    name: "emotion"
+    data_type: TYPE_STRING
+    dims: [1]
+  },
+  {
+    name: "scores"
+    data_type: TYPE_STRING
+    dims: [1]
+  }
+]
+
+instance_group [
+  {
+    count: 1
+    kind: KIND_CPU
+  }
+]
