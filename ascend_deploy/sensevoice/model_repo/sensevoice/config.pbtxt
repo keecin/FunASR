@@ -1,0 +1,53 @@
+name: "sensevoice"
+backend: "python"
+max_batch_size: 1
+
+parameters [
+  {
+    key: "device_mapping"
+    value: { string_value: "0" }
+  }
+]
+
+input [
+  {
+    name: "speech"
+    data_type: TYPE_FP32
+    dims: [-1, 560]
+  },
+  {
+    name: "speech_lengths"
+    data_type: TYPE_INT32
+    dims: [1]
+  },
+  {
+    name: "language"
+    data_type: TYPE_INT32
+    dims: [1]
+  },
+  {
+    name: "textnorm"
+    data_type: TYPE_INT32
+    dims: [1]
+  }
+]
+
+output [
+  {
+    name: "ctc_logits"
+    data_type: TYPE_FP32
+    dims: [-1, 25055]
+  },
+  {
+    name: "encoder_out_lens"
+    data_type: TYPE_INT32
+    dims: [1]
+  }
+]
+
+instance_group [
+  {
+    count: 1
+    kind: KIND_CPU
+  }
+]

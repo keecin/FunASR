@@ -1,0 +1,46 @@
+name: "decode"
+backend: "python"
+max_batch_size: 1
+
+input [
+  {
+    name: "ctc_logits"
+    data_type: TYPE_FP32
+    dims: [-1, 25055]
+  },
+  {
+    name: "encoder_out_lens"
+    data_type: TYPE_INT32
+    dims: [1]
+  }
+]
+
+output [
+  {
+    name: "text"
+    data_type: TYPE_STRING
+    dims: [1]
+  },
+  {
+    name: "emotion"
+    data_type: TYPE_STRING
+    dims: [1]
+  },
+  {
+    name: "language"
+    data_type: TYPE_STRING
+    dims: [1]
+  },
+  {
+    name: "events"
+    data_type: TYPE_STRING
+    dims: [1]
+  }
+]
+
+instance_group [
+  {
+    count: 1
+    kind: KIND_CPU
+  }
+]

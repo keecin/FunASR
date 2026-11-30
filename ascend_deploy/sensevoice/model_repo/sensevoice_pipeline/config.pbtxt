@@ -1,0 +1,131 @@
+name: "sensevoice_pipeline"
+platform: "ensemble"
+max_batch_size: 1
+
+input [
+  {
+    name: "WAV"
+    data_type: TYPE_FP32
+    dims: [-1]
+  }
+]
+
+output [
+  {
+    name: "text"
+    data_type: TYPE_STRING
+    dims: [1]
+  },
+  {
+    name: "emotion"
+    data_type: TYPE_STRING
+    dims: [1]
+  },
+  {
+    name: "language"
+    data_type: TYPE_STRING
+    dims: [1]
+  },
+  {
+    name: "events"
+    data_type: TYPE_STRING
+    dims: [1]
+  }
+]
+
+ensemble_scheduling {
+  step [
+    {
+      model_name: "feature_extractor"
+      model_version: -1
+      input_map [
+        {
+          key: "wav"
+          value: "WAV"
+        }
+      ]
+      output_map [
+        {
+          key: "speech"
+          value: "SPEECH"
+        },
+        {
+          key: "speech_lengths"
+          value: "SPEECH_LENGTHS"
+        },
+        {
+          key: "language"
+          value: "LANGUAGE"
+        },
+        {
+          key: "textnorm"
+          value: "TEXTNORM"
+        }
+      ]
+    },
+    {
+      model_name: "sensevoice"
+      model_version: -1
+      input_map [
+        {
+          key: "speech"
+          value: "SPEECH"
+        },
+        {
+          key: "speech_lengths"
+          value: "SPEECH_LENGTHS"
+        },
+        {
+          key: "language"
+          value: "LANGUAGE"
+        },
+        {
+          key: "textnorm"
+          value: "TEXTNORM"
+        }
+      ]
+      output_map [
+        {
+          key: "ctc_logits"
+          value: "CTC_LOGITS"
+        },
+        {
+          key: "encoder_out_lens"
+          value: "ENCODER_LENS"
+        }
+      ]
+    },
+    {
+      model_name: "decode"
+      model_version: -1
+      input_map [
+        {
+          key: "ctc_logits"
+          value: "CTC_LOGITS"
+        },
+        {
+          key: "encoder_out_lens"
+          value: "ENCODER_LENS"
+        }
+      ]
+      output_map [
+        {
+          key: "text"
+          value: "text"
+        },
+        {
+          key: "emotion"
+          value: "emotion"
+        },
+        {
+          key: "language"
+          value: "language"
+        },
+        {
+          key: "events"
+          value: "events"
+        }
+      ]
+    }
+  ]
+}
