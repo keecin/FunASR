@@ -81,14 +81,16 @@ docker load -i tritonserver-ascend-910c-v3.tar.gz
 方式一：中转已合并的完整 tar
 
 ```sh
-# 有网机器：合并并导出
+# 有网机器：合并生成可 docker load 的镜像 tar
 bash merge_910b_v3.sh
-docker load -i tritonserver-ascend-910b-v3.tar.gz
-docker save tritonserver-ascend:910b-v3 -o tritonserver-ascend-910b-v3-save.tar
+# 产物：tritonserver-ascend-910b-v3.tar.gz
 
-# 拷贝 tritonserver-ascend-910b-v3-save.tar 到现场后：
-docker load -i tritonserver-ascend-910b-v3-save.tar
+# 把该 tar.gz 拷到现场后，直接导入：
+docker load -i tritonserver-ascend-910b-v3.tar.gz
 ```
+
+说明：`merge_*.sh` 合并出的 `tritonserver-ascend-910b-v3.tar.gz` 本身就是
+`docker load` 可直接使用的镜像包，**不需要**先在源端 `docker load` 再 `docker save`。
 
 方式二：直接拷贝合并前的分片与 `merge_*.sh` 到现场再合并、`docker load`。
 
