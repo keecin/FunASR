@@ -62,20 +62,36 @@ docker images | grep tritonserver-ascend
 
 #### 2.2.1 有网络环境
 
-从 Ascend-SACT 官方仓库获取（<https://gitcode.com/Ascend-SACT/tritonserver-ascend>）。
-仓库提供的是**分片 tar + 合并脚本**，需要先合并、校验 sha256，再 `docker load`。
-请预留足够磁盘空间（分片 + 合并后 tar + Docker 镜像）。
+镜像来自 Ascend-SACT 官方仓库（<https://gitcode.com/Ascend-SACT/tritonserver-ascend>），
+提供的是**分片 tar + 合并脚本**。`git clone` 整仓库较慢，推荐直接从网页下载所需文件。
+
+> 下面的 gitcode 链接**不能直接用 wget/curl 下载**：请用浏览器打开链接，点击页面右上角的
+> **“下载”** 按钮保存，并保持原文件名。所有下载文件放在同一目录后再执行合并。
+
+**Atlas A2 / 910B** 需要下载以下 5 个文件：
+
+- <https://gitcode.com/Ascend-SACT/tritonserver-ascend/blob/main/tritonserver-ascend-910b-v3.tar.gz.part00>
+- <https://gitcode.com/Ascend-SACT/tritonserver-ascend/blob/main/tritonserver-ascend-910b-v3.tar.gz.part01>
+- <https://gitcode.com/Ascend-SACT/tritonserver-ascend/blob/main/tritonserver-ascend-910b-v3.tar.gz.part02>
+- <https://gitcode.com/Ascend-SACT/tritonserver-ascend/blob/main/tritonserver-ascend-910b-v3.tar.gz.part03>
+- <https://gitcode.com/Ascend-SACT/tritonserver-ascend/blob/main/merge_910b_v3.sh>
+
+**Atlas A3 / 910C** 需要下载以下 5 个文件：
+
+- <https://gitcode.com/Ascend-SACT/tritonserver-ascend/blob/main/tritonserver-ascend-910c-v3.tar.gz.part00>
+- <https://gitcode.com/Ascend-SACT/tritonserver-ascend/blob/main/tritonserver-ascend-910c-v3.tar.gz.part01>
+- <https://gitcode.com/Ascend-SACT/tritonserver-ascend/blob/main/tritonserver-ascend-910c-v3.tar.gz.part02>
+- <https://gitcode.com/Ascend-SACT/tritonserver-ascend/blob/main/tritonserver-ascend-910c-v3.tar.gz.part03>
+- <https://gitcode.com/Ascend-SACT/tritonserver-ascend/blob/main/merge_910c_v3.sh>
+
+下载完成后，进入文件所在目录执行对应平台的合并与导入（只需选一个平台）：
 
 ```sh
-# 1) 克隆镜像仓库
-git clone https://gitcode.com/Ascend-SACT/tritonserver-ascend.git
-cd tritonserver-ascend
-
-# 2A) Atlas A2 / 910B：合并分片并导入
+# A2 / 910B
 bash merge_910b_v3.sh
 docker load -i tritonserver-ascend-910b-v3.tar.gz
 
-# 2B) Atlas A3 / 910C：合并分片并导入
+# A3 / 910C
 bash merge_910c_v3.sh
 docker load -i tritonserver-ascend-910c-v3.tar.gz
 ```
@@ -94,14 +110,16 @@ docker load -i tritonserver-ascend-910c-v3.tar.gz
 方式一：中转已合并的完整 tar
 
 ```sh
-# 有网机器：合并并导出
+# 有网机器：合并生成可 docker load 的镜像 tar
 bash merge_910b_v3.sh
-docker load -i tritonserver-ascend-910b-v3.tar.gz
-docker save tritonserver-ascend:910b-v3 -o tritonserver-ascend-910b-v3-save.tar
+# 产物：tritonserver-ascend-910b-v3.tar.gz
 
-# 拷贝 tritonserver-ascend-910b-v3-save.tar 到现场后：
-docker load -i tritonserver-ascend-910b-v3-save.tar
+# 把该 tar.gz 拷到现场后，直接导入：
+docker load -i tritonserver-ascend-910b-v3.tar.gz
 ```
+
+说明：`merge_*.sh` 合并出的 `tritonserver-ascend-910b-v3.tar.gz` 本身就是
+`docker load` 可直接使用的镜像包，**不需要**先在源端 `docker load` 再 `docker save`。
 
 方式二：直接拷贝合并前的分片与 `merge_*.sh` 到现场再合并、`docker load`。
 
@@ -349,6 +367,11 @@ model_repo/spk/config.pbtxt    # max_num_spks / 实例 / 卡号
 
 调整后需重启 `start_server.sh` 生效，并建议用测试 client 或压测工具对比吞吐与延迟，
 注意 batch/实例调大对显存和首包延迟的影响。
+
+> 注意：当前实现按**单条音频**处理（两条 pipeline 的 `max_batch_size=1`）。`asr` 内部会对
+> VAD 分段按 `parameters.batch_size` 做批处理，但若要通过 Triton 的
+> `max_batch_size`/`dynamic_batching` 做请求级批处理，还需改造各模型的批处理逻辑，仅改
+> config 不生效。
 
 ## 5. 启动服务
 
