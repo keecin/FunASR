@@ -1,0 +1,22 @@
+name: "spk"
+backend: "python"
+max_batch_size: 1
+
+# 说话人聚类与句子归属（CAM++，PyTorch / Ascend NPU，可选组件）。
+# device_ids 为物理卡号列表，逗号分隔，实例按顺序轮询分卡；单卡默认 "0"。
+parameters [
+  { key: "device_type"  value: { string_value: "npu" } },
+  { key: "device_id"    value: { string_value: "0" } },
+  { key: "device_ids"   value: { string_value: "0" } },
+  { key: "max_num_spks" value: { string_value: "15" } }
+]
+
+input [
+  { name: "audio"         data_type: TYPE_STRING dims: [1] },
+  { name: "segments"      data_type: TYPE_INT32  dims: [1024, 2] },
+  { name: "segment_count" data_type: TYPE_INT32  dims: [1] },
+  { name: "sent_json"     data_type: TYPE_STRING dims: [1] }
+]
+output [ { name: "final_json" data_type: TYPE_STRING dims: [1] } ]
+
+instance_group [ { count: 2 kind: KIND_CPU } ]

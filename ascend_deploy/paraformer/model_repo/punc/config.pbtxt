@@ -1,0 +1,15 @@
+name: "punc"
+backend: "python"
+max_batch_size: 1
+
+# 标点恢复（CT-Transformer）。神经网络图走 ONNX Runtime（必须 CANN，不回退 CPU）。
+# device_ids 为物理卡号列表，逗号分隔，实例按顺序轮询分卡；单卡默认 "0"。
+parameters [
+  { key: "device_id"  value: { string_value: "0" } },
+  { key: "device_ids" value: { string_value: "0" } }
+]
+
+input  [ { name: "asr_json" data_type: TYPE_STRING dims: [1] } ]
+output [ { name: "sent_json" data_type: TYPE_STRING dims: [1] } ]
+
+instance_group [ { count: 2 kind: KIND_CPU } ]

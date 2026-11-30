@@ -1,0 +1,21 @@
+name: "asr"
+backend: "python"
+max_batch_size: 1
+
+# SeACo-Paraformer（PyTorch / Ascend NPU）。
+# device_ids 为物理卡号列表，逗号分隔，实例按顺序轮询分卡；单卡默认 "0"。
+parameters [
+  { key: "device_type" value: { string_value: "npu" } },
+  { key: "device_id"   value: { string_value: "0" } },
+  { key: "device_ids"  value: { string_value: "0" } },
+  { key: "batch_size"  value: { string_value: "8" } }
+]
+
+input [
+  { name: "audio"         data_type: TYPE_STRING dims: [1] },
+  { name: "segments"      data_type: TYPE_INT32  dims: [1024, 2] },
+  { name: "segment_count" data_type: TYPE_INT32  dims: [1] }
+]
+output [ { name: "asr_json" data_type: TYPE_STRING dims: [1] } ]
+
+instance_group [ { count: 4 kind: KIND_CPU } ]
